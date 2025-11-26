@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Container,
   Typography,
@@ -9,18 +10,22 @@ import {
   Chip,
   CircularProgress,
 } from "@mui/material";
-import axios from "axios";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import api from "../services/api";
 
 const ManageOrdersPage = () => {
+  const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const fetchOrders = async () => {
     try {
-      const res = await axios.get("http://localhost:5000/api/orders");
-      setOrders(res.data);
+      const res = await api.get("/orders");
+      const ordersData = res.data && res.data.success ? res.data.data : (Array.isArray(res.data) ? res.data : []);
+      setOrders(ordersData);
     } catch (err) {
       console.error("Error fetching orders:", err);
+      alert("Failed to fetch orders. Please check if you're logged in as admin.");
     } finally {
       setLoading(false);
     }
@@ -28,20 +33,22 @@ const ManageOrdersPage = () => {
 
   const handleUpdateStatus = async (id, status) => {
     try {
-      await axios.put(`http://localhost:5000/api/orders/${id}`, { status });
+      await api.put(`/orders/${id}`, { status });
       fetchOrders();
     } catch (err) {
       console.error("Error updating order:", err);
+      alert("Failed to update order status. Please check console for details.");
     }
   };
 
   const handleDeleteOrder = async (id) => {
     if (window.confirm("Are you sure you want to delete this order?")) {
       try {
-        await axios.delete(`http://localhost:5000/api/orders/${id}`);
+        await api.delete(`/orders/${id}`);
         fetchOrders();
       } catch (err) {
         console.error("Error deleting order:", err);
+        alert("Failed to delete order. Please check console for details.");
       }
     }
   };
@@ -51,16 +58,33 @@ const ManageOrdersPage = () => {
   }, []);
 
   return (
-    <Container sx={{ mt: 4, mb: 8 }}>
+    <Container sx={{ mt: 10, mb: 8 }}>
+      <Box display="flex" alignItems="center" justifyContent="space-between" mb={3}>
+        <Button
+          startIcon={<ArrowBackIcon />}
+          onClick={() => navigate('/admin')}
+          sx={{
+            color: '#667eea',
+            fontWeight: 600,
+            '&:hover': {
+              background: 'rgba(102, 126, 234, 0.1)',
+            }
+          }}
+        >
+          Back to Dashboard
+        </Button>
+      </Box>
       <Typography
         variant="h4"
         align="center"
         gutterBottom
         sx={{
-          fontWeight: 700,
-          background: "linear-gradient(90deg, #4CAF50, #66BB6A)",
+          fontWeight: 900,
+          fontSize: "2.5rem",
+          background: "linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%)",
           WebkitBackgroundClip: "text",
           WebkitTextFillColor: "transparent",
+          backgroundClip: "text",
           mb: 4,
         }}
       >
@@ -77,17 +101,20 @@ const ManageOrdersPage = () => {
         </Typography>
       ) : (
         <Grid container spacing={4}>
-          {orders.map((order) => (
+          {(orders || []).map((order) => (
             <Grid item xs={12} md={6} key={order._id}>
               <Paper
                 sx={{
                   p: 3,
                   borderRadius: 4,
-                  boxShadow: "0 15px 35px rgba(0,0,0,0.15)",
-                  transition: "0.3s",
+                  boxShadow: "0 8px 32px 0 rgba(31, 38, 135, 0.2)",
+                  transition: "all 0.4s cubic-bezier(0.4, 0, 0.2, 1)",
+                  background: "rgba(255, 255, 255, 0.95)",
+                  backdropFilter: "blur(20px) saturate(180%)",
+                  border: "1px solid rgba(255, 255, 255, 0.3)",
                   "&:hover": {
-                    transform: "translateY(-4px)",
-                    boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
+                    transform: "translateY(-6px)",
+                    boxShadow: "0 20px 60px 0 rgba(102, 126, 234, 0.3)",
                   },
                 }}
               >
@@ -110,10 +137,15 @@ const ManageOrdersPage = () => {
                       mt: 1,
                     }}
                   >
-                    {order.products.map((item, index) => {
-                      const imageUrl = item.image?.startsWith("http")
-                        ? item.image
-                        : `http://localhost:5000/${item.image?.replace(/^\/+/, "")}`;
+                    {(order.products || []).map((item, index) => {
+                      // Handle image URL properly
+                      let imageUrl = item.image || item.imageUrl || 'https://via.placeholder.com/80';
+                      if (imageUrl && !imageUrl.startsWith('http')) {
+                        // Remove leading slashes and construct proper URL
+                        const cleanPath = imageUrl.replace(/^\/+/, '');
+                        const baseURL = api.defaults.baseURL.replace('/api', '');
+                        imageUrl = `${baseURL}/${cleanPath}`;
+                      }
 
                       return (
                         <Paper
@@ -132,16 +164,16 @@ const ManageOrdersPage = () => {
                             },
                           }}
                         >
-                          {item.image && (
-                            <img
-                              src={imageUrl}
-                              alt={item.name}
-                              width={80}
-                              height={80}
-                              style={{ objectFit: "cover", borderRadius: 6 }}
-                              onError={(e) => (e.target.style.display = "none")}
-                            />
-                          )}
+                          <img
+                            src={imageUrl}
+                            alt={item.name}
+                            width={80}
+                            height={80}
+                            style={{ objectFit: "cover", borderRadius: 6 }}
+                            onError={(e) => {
+                              e.target.src = 'https://via.placeholder.com/80?text=No+Image';
+                            }}
+                          />
                           <Box>
                             <Typography fontWeight={600}>{item.name}</Typography>
                             <Typography>Qty: {item.quantity}</Typography>
@@ -170,12 +202,14 @@ const ManageOrdersPage = () => {
                     label={order.status || "Pending"}
                     sx={{
                       background: order.status === "Completed"
-                        ? "linear-gradient(90deg, #43a047, #66bb6a)"
+                        ? "linear-gradient(135deg, #667eea 0%, #764ba2 100%)"
                         : order.status === "Shipped"
-                        ? "linear-gradient(90deg, #1976d2, #42a5f5)"
-                        : "linear-gradient(90deg, #fbc02d, #ffee58)",
+                        ? "linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)"
+                        : "linear-gradient(135deg, #fbc02d 0%, #ffee58 100%)",
                       color: "#fff",
-                      fontWeight: 600,
+                      fontWeight: 700,
+                      fontSize: "0.9rem",
+                      boxShadow: "0 4px 15px rgba(0,0,0,0.2)",
                     }}
                   />
                 </Typography>
@@ -191,25 +225,58 @@ const ManageOrdersPage = () => {
                 >
                   <Button
                     onClick={() => handleUpdateStatus(order._id, "Shipped")}
-                    color="info"
                     variant="contained"
                     size="small"
+                    sx={{
+                      background: "linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)",
+                      color: "white",
+                      fontWeight: 600,
+                      textTransform: "none",
+                      borderRadius: 2,
+                      "&:hover": {
+                        transform: "translateY(-2px)",
+                        boxShadow: "0 4px 15px rgba(79, 172, 254, 0.4)",
+                      },
+                      transition: "all 0.3s ease",
+                    }}
                   >
                     Mark Shipped
                   </Button>
                   <Button
                     onClick={() => handleUpdateStatus(order._id, "Completed")}
-                    color="success"
                     variant="contained"
                     size="small"
+                    sx={{
+                      background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                      color: "white",
+                      fontWeight: 600,
+                      textTransform: "none",
+                      borderRadius: 2,
+                      "&:hover": {
+                        transform: "translateY(-2px)",
+                        boxShadow: "0 4px 15px rgba(102, 126, 234, 0.4)",
+                      },
+                      transition: "all 0.3s ease",
+                    }}
                   >
                     Mark Completed
                   </Button>
                   <Button
                     onClick={() => handleDeleteOrder(order._id)}
-                    color="error"
                     variant="contained"
                     size="small"
+                    sx={{
+                      background: "linear-gradient(135deg, #e53e3e 0%, #fc8181 100%)",
+                      color: "white",
+                      fontWeight: 600,
+                      textTransform: "none",
+                      borderRadius: 2,
+                      "&:hover": {
+                        transform: "translateY(-2px)",
+                        boxShadow: "0 4px 15px rgba(229, 62, 62, 0.4)",
+                      },
+                      transition: "all 0.3s ease",
+                    }}
                   >
                     Delete
                   </Button>

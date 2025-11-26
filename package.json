@@ -1,0 +1,27 @@
+{
+  "name": "spare-parts-platform",
+  "version": "1.0.0",
+  "description": "Full-stack Spare Parts E-Commerce Platform",
+  "private": true,
+  "scripts": {
+    "setup": "node setup.js",
+    "install:all": "npm install && cd server && npm install && cd ../client && npm install",
+    "server": "cd server && npm run dev",
+    "client": "cd client && npm start",
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "build": "cd client && npm run build",
+    "test": "cd server && npm test",
+    "create-admin": "node create-admin.js"
+  },
+  "keywords": ["ecommerce", "spare-parts", "mern"],
+  "author": "Yared",
+  "license": "ISC",
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  }
+}
+
